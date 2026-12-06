@@ -81,7 +81,7 @@ jobs:
           else
             echo "Creating pull request..."
             if ! PR_URL="$(gh pr create \
-                --base master \
+                --base main \
                 --head "$DATA_BRANCH" \
                 --title "chore: update climbing tiles" \
                 --body "Automated worldwide update of \`tiles/climbing.pmtiles\` from the OpenStreetMap Overpass API." 2>/tmp/gh-pr-create.err)"; then
@@ -124,18 +124,19 @@ jobs:
           echo "::error::PR #$PR did not merge within 10 minutes (state: $STATE)." >&2
           exit 1
 
-  # The merge is performed with GITHUB_TOKEN, so the push-to-master does NOT
+  # The merge is performed with GITHUB_TOKEN, so the push to main does NOT
   # trigger the normal deploy workflow (GitHub prevents GITHUB_TOKEN-triggered
   # workflows). Deploy here instead, right after the merge, so the site always
   # reflects the fresh tiles.
   deploy:
     needs: update
+    environment: github-pages
     if: needs.update.outputs.pr-number != ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: master
+          ref: main
 
       - uses: actions/setup-node@v4
         with:

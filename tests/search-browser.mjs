@@ -1,14 +1,15 @@
-// End-to-end test for the view-mode search bar.
+// End-to-end test for the read-only map.
 //
 // Picks its queries from the actual generated hierarchy index, so it stays
 // valid when the worldwide data is refreshed. Run `npm run test:browser`.
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
+import { readFile } from 'node:fs/promises'
 
 const base = process.env.SEARCH_TEST_URL || 'http://127.0.0.1:5198/'
 const server = process.env.SEARCH_TEST_URL ? undefined : spawn('node', ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5198', '--strictPort'], { stdio: 'pipe' })
-const errors = [], indexRequests = []
+const errors = [], indexRequests = [], osmApiRequests = []
 let browser
 
 /** Normalize the same way the client does, to detect unique names. */
@@ -66,14 +67,17 @@ try {
     if (pathname.endsWith('.png')) return route.fulfill({ contentType: 'image/png', body: png })
     return route.fulfill({ contentType: 'application/x-protobuf', body: Buffer.alloc(0) })
   })
-  await page.route('https://api.openstreetmap.org/**', r => r.fulfill({ json: { elements: [] } }))
+  await page.route('https://api.openstreetmap.org/**', route => {
+    osmApiRequests.push(route.request().url())
+    return route.abort()
+  })
   await page.route('https://commons.wikimedia.org/**', r => r.fulfill({ contentType: 'image/png', body: png }))
   // A stalled optional metadata request must not prevent map startup.
   await page.route('**/tiles/climbing-metadata.json', () => {})
   const legacyName = 'Regression legacy photo and UIAA grade'
   await page.route('**/tiles/climbing-index.json', r => r.fulfill({ json: {
     ...data,
-    problems: [...data.problems, [legacyName, 99999999999, -1, 8, 46, '', '', 'File:Legacy.jpg', '', '', '', '', '', '', { 'climbing:grade:uiaa': 'VI' }]]
+    problems: [...data.problems, [legacyName, 99999999999, -1, 8, 46, '', '', 'File:Legacy.jpg', '0.1,0.2|:0.3,0.4', '', '', '', '', '', { 'climbing:grade:uiaa': 'VI' }]]
   } }))
 
   await page.goto(base)
@@ -127,9 +131,29 @@ try {
   assert.equal(await page.locator('#sidebar .grade-chip').textContent(), 'UIAA VI')
   await page.locator('#sidebar .photo-block:not(.loading) .photo-img').waitFor()
   assert.ok((await page.locator('#sidebar .photo-img').getAttribute('src')).includes('Legacy.jpg'))
+  assert.equal(await page.locator('#sidebar .photo-route-stroke').getAttribute('stroke-dasharray'), '8 6')
+  assert.deepEqual(await page.locator('#sidebar .links a').allTextContents(), ['image (Wikimedia)', 'view on OSM'])
 
+  // Old query-string bookmarks still open the viewer.
+  const mapHash = '#3/46.82/8.22'
+  await page.goto(`${base}?edit=1${mapHash}`)
+  await page.locator('.search-input').waitFor()
+  assert.equal(await page.locator('#editor-controls').count(), 0)
+
+  // Reproduce the GitHub Pages response for the old editor path.
+  const fallback = await readFile(new URL('../public/404.html', import.meta.url), 'utf8')
+  await page.route(`${base}edit`, route => route.fulfill({ status: 404, contentType: 'text/html', body: fallback }))
+  await page.goto(`${base}edit${mapHash}`)
+  await page.waitForURL(`${base}${mapHash}`)
+  await page.locator('.search-input').waitFor()
+
+  await page.goto(`${base}wiki/`)
+  await page.getByRole('heading', { name: 'OpenBoulderMap Wiki' }).waitFor()
+  assert.equal(await page.locator('a[href="/edit"]').count(), 0)
+
+  assert.deepEqual(osmApiRequests, [])
   assert.deepEqual(errors, [])
-  console.log('Search workflow passed: metadata timeout, lazy index, search/navigation, extra grades and legacy photos.')
+  console.log('Viewer workflow passed: search, navigation, grade and photo details, legacy URLs, and wiki.')
 } finally {
   await browser?.close()
   server?.kill()

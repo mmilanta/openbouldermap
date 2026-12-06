@@ -5,7 +5,6 @@ import { CLIMBING_METADATA_URL, CLIMBING_PMTILES_URL, INITIAL_VIEW } from './con
 import { recoverSourceOnFailure, resilientProtocol } from './pmtilesProtocol'
 import { buildStyle, AREA_LABEL_LAYERS } from './style'
 import { openArea, openBoulder, openProblem, hideSidebar, setNavigator } from './sidebar'
-import { isEditMode } from './editMode'
 import { initSearch } from './search'
 import { setSelectionMap } from './selection'
 import { initBackgroundControl } from './background'
@@ -46,7 +45,6 @@ async function start(): Promise<void> {
     minZoom: INITIAL_VIEW.minZoom,
     maxZoom: INITIAL_VIEW.maxZoom,
     hash: true,
-    canvasContextAttributes: { preserveDrawingBuffer: true },
     attributionControl: false
   })
 
@@ -67,17 +65,7 @@ async function start(): Promise<void> {
   map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left')
   map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right')
 
-  // The editor is a separate chunk: viewers never download it. It is only
-  // requested when the app is served on the edit route. View mode instead gets
-  // the worldwide search bar, whose index loads lazily on first interaction.
-  if (isEditMode()) {
-    void import('./editor').then(({ initEditorButton, initEditorMap }) => {
-      initEditorButton(map)
-      initEditorMap(map)
-    })
-  } else {
-    initSearch(map)
-  }
+  initSearch()
 
   // Store for debugging
   ;(window as any).__map = map
@@ -87,22 +75,18 @@ async function start(): Promise<void> {
   })
 
   map.on('load', () => {
-    // Edit mode owns its cursor: a hand for panning, index finger over nodes.
-    if (isEditMode()) return
     const interactiveLayers = [
       'route-hit', 'route',
       'boulder-label', 'boulder-point-label', 'boulder', 'boulder-point',
       'sector-label', ...AREA_LABEL_LAYERS
     ]
-    for (const l of interactiveLayers) {
-      map.on('mouseenter', l, () => (map.getCanvas().style.cursor = 'pointer'))
-      map.on('mouseleave', l, () => (map.getCanvas().style.cursor = ''))
+    for (const layer of interactiveLayers) {
+      map.on('mouseenter', layer, () => (map.getCanvas().style.cursor = 'pointer'))
+      map.on('mouseleave', layer, () => (map.getCanvas().style.cursor = ''))
     }
   })
 
   map.on('click', (e) => {
-    if (isEditMode()) return // The editor handles live geometry and local features.
-
     const openFeature = (feature: maplibregl.MapGeoJSONFeature, open: (id: number) => void) => {
       const id = Number(feature.properties?.osm_id)
       if (Number.isFinite(id)) open(id)

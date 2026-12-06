@@ -52,36 +52,6 @@ export interface GradeSystem {
   colors?: Record<string, RGB>
 }
 
-// Accepted values for the two editable scales. These are the canonical OSM
-// values, so validation rejects anything else instead of writing junk tags.
-export const FONT_GRADES: string[] = [
-  '1', '2', '3', '3+', '4', '4+', '5', '5+',
-  '5A', '5A+', '5B', '5B+', '5C', '5C+',
-  '6A', '6A+', '6B', '6B+', '6C', '6C+',
-  '7A', '7A+', '7B', '7B+', '7C', '7C+',
-  '8A', '8A+', '8B', '8B+', '8C', '8C+', '9A'
-]
-
-export const HUECO_GRADES: string[] = [
-  'VB', 'V0-', 'V0', 'V0+',
-  'V1', 'V1+', 'V2', 'V2+', 'V3', 'V3+', 'V4', 'V4+', 'V5', 'V5+',
-  'V6', 'V6+', 'V7', 'V7+', 'V8', 'V8+', 'V9', 'V9+',
-  'V10', 'V11', 'V12', 'V13', 'V14', 'V15', 'V16', 'V17'
-]
-
-export const GRADE_VALUES: Record<string, string[]> = {
-  'climbing:grade:font': FONT_GRADES,
-  'climbing:grade:hueco': HUECO_GRADES
-}
-
-export function gradeSuggestions(tagKey: string): string[] {
-  return GRADE_VALUES[tagKey] ?? []
-}
-
-export function isValidGrade(tagKey: string, value: string): boolean {
-  return gradeSuggestions(tagKey).includes(value.trim().toUpperCase())
-}
-
 // Order matters: the first matching colored system drives the route dot color.
 export const GRADE_SYSTEMS: GradeSystem[] = [
   { key: 'climbing:grade:hueco', label: 'Hueco', colors: HUECO_GRADE_COLORS },
@@ -103,15 +73,9 @@ export interface Grade {
   nice: boolean
 }
 
-export function gradeSystemColor(system: GradeSystem, value: string): RGB {
+function gradeSystemColor(system: GradeSystem, value: string): RGB {
   if (!system.colors) return UNKNOWN_GRADE_COLOR
   return system.colors[value.toUpperCase()] ?? UNKNOWN_GRADE_COLOR
-}
-
-/** Color for a tag key/value pair, gray for scales we do not color. */
-export function gradeColorForTag(tagKey: string, value: string): RGB {
-  const system = GRADE_SYSTEMS.find(candidate => candidate.key === tagKey)
-  return system ? gradeSystemColor(system, value) : UNKNOWN_GRADE_COLOR
 }
 
 /** Every grade present on a tag bag, in GRADE_SYSTEMS order. */
@@ -143,22 +107,11 @@ export function routeGradeColor(tags: Record<string, any>): RGB {
   return UNKNOWN_GRADE_COLOR
 }
 
-/** Font-only color helper, kept for callers that only deal in Font grades. */
-export function gradeColor(grade?: string | null): RGB {
-  if (!grade) return UNKNOWN_GRADE_COLOR
-  return GRADE_COLORS[grade.toUpperCase()] ?? UNKNOWN_GRADE_COLOR
-}
-
 function matchExpression(property: string, colors: Record<string, RGB>): any[] {
   const expr: any[] = ['match', ['upcase', ['get', property]]]
   for (const [grade, color] of Object.entries(colors)) expr.push(grade, color)
   expr.push(UNKNOWN_GRADE_COLOR)
   return expr
-}
-
-/** MapLibre expression mapping a Font grade property to a color. */
-export function gradeColorExpression(propertyName: string) {
-  return matchExpression(propertyName, GRADE_COLORS)
 }
 
 /** MapLibre expression: Hueco color, else Font color, else unknown gray. */

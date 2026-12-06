@@ -1,11 +1,10 @@
-// View-mode worldwide search.
+// Worldwide search.
 //
 // Backed entirely by the static hierarchy index built at build time
 // (tiles/climbing-index.json). The index underlies the area/boulder/route panels
 // too, so the viewer never calls the live OSM API. It is fetched lazily on the
 // first interaction with the search box.
-import type { Map as LibreMap } from 'maplibre-gl'
-import { loadSearchIndex, normalize, type PlaceEntry } from './searchIndex'
+import { loadHierarchy, normalize, type PlaceEntry } from './hierarchy'
 import { openArea, openBoulder, openProblem } from './sidebar'
 import { gradeLabel, gradesFromTags } from './grades'
 
@@ -34,7 +33,7 @@ function search(entries: PlaceEntry[], query: string): PlaceEntry[] {
   return matches.slice(0, MAX_RESULTS).map(match => match.entry)
 }
 
-export function initSearch(map: LibreMap): void {
+export function initSearch(): void {
   const container = document.createElement('div')
   container.className = 'search'
 
@@ -147,8 +146,12 @@ export function initSearch(map: LibreMap): void {
     if (index || status === 'loading') return
     status = 'loading'
     if (requested.length >= MIN_QUERY) render()
-    void loadSearchIndex()
-      .then(list => { index = list; status = 'idle'; render() })
+    void loadHierarchy()
+      .then(hierarchy => {
+        index = hierarchy.searchEntries
+        status = 'idle'
+        render()
+      })
       .catch(() => { status = 'failed'; render() })
   }
 

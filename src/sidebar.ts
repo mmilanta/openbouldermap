@@ -38,10 +38,6 @@ function osmPermalink(lat: number, lon: number, zoom = 18): string {
   return `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=${zoom}/${lat}/${lon}`
 }
 
-function osmEditLink(lat: number, lon: number): string {
-  return `https://www.openstreetmap.org/edit?editor=id#map=18/${lat}/${lon}`
-}
-
 const sidebarEl = document.getElementById('sidebar')!
 const contentEl = document.getElementById('sidebar-content')!
 document.getElementById('sidebar-close')!.addEventListener('click', hideSidebar)
@@ -348,7 +344,6 @@ function renderProblem(hierarchy: Hierarchy, problem: Problem): void {
     links.push(link(href, 'image (Wikimedia)'))
   }
   links.push(link(osmPermalink(problem.lat, problem.lon), 'view on OSM'))
-  links.push(link(osmEditLink(problem.lat, problem.lon), 'edit in iD'))
   const linkRow = el('div', 'links', '')
   links.forEach((a, index) => {
     if (index > 0) linkRow.append(' · ')

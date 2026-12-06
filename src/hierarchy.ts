@@ -11,7 +11,6 @@
 import { CLIMBING_INDEX_URL } from './config'
 
 export type PlaceKind = 'p' | 's' | 'a'
-export type OsmType = 'n' | 'w' | 'r'
 
 export interface Area {
   id: number
@@ -60,10 +59,7 @@ export interface PlaceEntry {
   name: string
   norm: string
   kind: PlaceKind
-  osm: OsmType
   id: number
-  lon: number
-  lat: number
   font?: string
   hueco?: string
   grades?: Record<string, string>
@@ -146,8 +142,7 @@ export function parseHierarchy(raw: RawIndex): Hierarchy {
   for (const area of areas) {
     if (area.lon === null || area.lat === null) continue
     searchEntries.push({
-      name: area.name, norm: normalize(area.name), kind: 'a', osm: 'r',
-      id: area.id, lon: area.lon, lat: area.lat,
+      name: area.name, norm: normalize(area.name), kind: 'a', id: area.id,
       path: areaPath(area.parent).map(parent => parent.name).filter(Boolean),
       groupLabel: groupLabelFor('a', false)
     })
@@ -156,8 +151,7 @@ export function parseHierarchy(raw: RawIndex): Hierarchy {
   for (const sector of sectors) {
     if (sector.lon === null || sector.lat === null) continue
     searchEntries.push({
-      name: sector.name, norm: normalize(sector.name), kind: 's', osm: 'r',
-      id: sector.id, lon: sector.lon, lat: sector.lat,
+      name: sector.name, norm: normalize(sector.name), kind: 's', id: sector.id,
       path: areaPath(sector.parent).map(parent => parent.name).filter(Boolean),
       groupLabel: groupLabelFor('s', sector.rock !== null)
     })
@@ -169,8 +163,7 @@ export function parseHierarchy(raw: RawIndex): Hierarchy {
       ? [...areaPath(sector.parent).map(area => area.name), sector.name].filter(Boolean)
       : []
     searchEntries.push({
-      name: problem.name, norm: normalize(problem.name), kind: 'p', osm: 'n',
-      id: problem.id, lon: problem.lon, lat: problem.lat,
+      name: problem.name, norm: normalize(problem.name), kind: 'p', id: problem.id,
       font: problem.font || undefined, hueco: problem.hueco || undefined,
       grades: problem.grades,
       path, groupLabel: groupLabelFor('p', false)

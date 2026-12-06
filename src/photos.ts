@@ -15,7 +15,6 @@ export function wikimediaUrl(filename: string, width = 800): string {
   return `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(name)}?width=${width}`
 }
 
-
 /**
  * Parse an OpenClimbing-style path string into {x,y} points (0-1 range).
  * Silently drops malformed coordinates.
@@ -53,21 +52,6 @@ export function pathSegments(points: PathPoint[]): Array<{ points: PathPoint[]; 
     else runs.push({ points: [points[i - 1], points[i]], dotted })
   }
   return runs
-}
-
-/** Collect every wikimedia_commons*:path tag from a flat props bag. */
-export function allPathTags(props: Record<string, any>): Array<{ image: string; path: string }> {
-  const result: Array<{ image: string; path: string }> = []
-  for (const [key, value] of Object.entries(props)) {
-    if (!key.startsWith('wikimedia_commons') || !key.endsWith(':path')) continue
-    if (typeof value !== 'string' || !value.trim()) continue
-    // The image key is the prefix before ':path'
-    const imageKey = key.replace(/:path$/, '')
-    const image = String(props[imageKey] ?? '')
-    if (!image.trim() || !image.startsWith('File:')) continue
-    result.push({ image, path: value })
-  }
-  return result
 }
 
 /**

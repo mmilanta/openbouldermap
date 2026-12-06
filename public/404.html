@@ -4,30 +4,12 @@
     <meta charset="utf-8" />
     <title>OpenBoulderMap</title>
     <script>
-      // GitHub Pages has no SPA fallback, so a direct visit to
-      // /edit would otherwise return 404. This page redirects the missing
-      // /edit route to the app while preserving the map hash. It also sends a
-      // slash-less /wiki to the wiki's index page.
-      (function () {
-        var base = '/'
-        var root = base.replace(/\/+$/, '')
-        var path = window.location.pathname.replace(/\/+$/, '')
-        var hash = window.location.hash || ''
-        var target = window.location.origin + base + hash
-
-        if (path === root + '/edit') {
-          target = window.location.origin + base + '?edit=1' + hash
-        }
-
-        if (path === root + '/wiki') {
-          target = window.location.origin + base + 'wiki/' + hash
-        }
-
-        window.location.replace(target)
-      })()
+      // Use the wiki directory index or reopen the map at the saved view.
+      const path = window.location.pathname.replace(/\/+$/, '')
+      window.location.replace((path === '/wiki' ? '/wiki/' : '/') + window.location.hash)
     </script>
   </head>
   <body>
-    Redirecting to the editor…
+    <a href="/">Open the map</a>
   </body>
 </html>

@@ -8,7 +8,7 @@
     "skipLibCheck": true,
     "resolveJsonModule": true,
     "lib": ["ES2020", "DOM", "DOM.Iterable"],
-    "types": ["vite/client", "geojson"]
+    "types": ["vite/client"]
   },
   "include": ["src", "vite.config.ts"]
 }

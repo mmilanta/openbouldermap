@@ -18,9 +18,6 @@ Use the bottom-left background selector to switch between **Street map** and
 **Satellite imagery** (Esri). Climbing features remain visible, and the browser
 remembers your choice.
 
-Historical notes (original spec, brainstorms, already-applied OSM migration
-changesets and scripts) live in [`docs/archive/`](docs/archive/).
-
 ## Stack
 
 - **Basemap**: [OpenFreeMap](https://openfreemap.org/) — Planetiler-generated vector tiles (landcover, water, roads, paths, places, buildings).
@@ -85,9 +82,9 @@ opens its sidebar.
 Route grades are rendered for two scales: Fontainebleau (`climbing:grade:font`)
 and Hueco / V (`climbing:grade:hueco`). Both are shown when present, each with
 its own green→red ramp; grades are never converted between scales. Any other
-`climbing:grade:*` scale (e.g. `fb`, `uiaa`, `french`) is still displayed, but
-in neutral gray. Only the scales listed in `scripts/schema.yml` are carried into
-the tiles, so add a scale there to surface it in the viewer.
+`climbing:grade:*` scale listed in `src/grades.ts` (e.g. `fb`, `uiaa`, `french`)
+is still displayed in the sidebar and search from `tiles/climbing-index.json`,
+with a neutral gray map dot.
 
 ## Tests
 

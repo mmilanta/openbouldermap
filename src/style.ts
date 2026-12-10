@@ -1,7 +1,7 @@
 import type { StyleSpecification } from 'maplibre-gl'
 import { CLIMBING_PMTILES_URL, SATELLITE_TILES } from './config'
 import libertyStyle from './basemaps/liberty.json'
-import { routeGradeColorExpression, UNKNOWN_GRADE_COLOR } from './grades'
+import { routeGradeColorExpression } from './grades'
 
 const SATELLITE = 'satellite'
 const CLIMBING = 'climbing'
@@ -271,5 +271,3 @@ export function buildStyle(maxRank = 1): StyleSpecification {
     ]
   }
 }
-
-export { UNKNOWN_GRADE_COLOR }

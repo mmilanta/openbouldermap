@@ -1,4 +1,4 @@
-name: Editor tests
+name: Tests
 
 on:
   pull_request:
@@ -27,7 +27,7 @@ permissions:
   contents: read
 
 jobs:
-  editor:
+  test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

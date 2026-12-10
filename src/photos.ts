@@ -55,21 +55,6 @@ export function pathSegments(points: PathPoint[]): Array<{ points: PathPoint[]; 
   return runs
 }
 
-/** Collect every wikimedia_commons*:path tag from a flat props bag. */
-export function allPathTags(props: Record<string, any>): Array<{ image: string; path: string }> {
-  const result: Array<{ image: string; path: string }> = []
-  for (const [key, value] of Object.entries(props)) {
-    if (!key.startsWith('wikimedia_commons') || !key.endsWith(':path')) continue
-    if (typeof value !== 'string' || !value.trim()) continue
-    // The image key is the prefix before ':path'
-    const imageKey = key.replace(/:path$/, '')
-    const image = String(props[imageKey] ?? '')
-    if (!image.trim() || !image.startsWith('File:')) continue
-    result.push({ image, path: value })
-  }
-  return result
-}
-
 /**
  * Render a <div> containing the image with SVG path overlays.
  * Returns the container element.  `paths` entries each describe one route line.

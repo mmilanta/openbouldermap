@@ -1,11 +1,10 @@
-// View-mode worldwide search.
+// Worldwide search bar.
 //
 // Backed entirely by the static hierarchy index built at build time
 // (tiles/climbing-index.json). The index underlies the area/boulder/route panels
-// too, so the viewer never calls the live OSM API. It is fetched lazily on the
+// too, so the app never calls the live OSM API. It is fetched lazily on the
 // first interaction with the search box.
-import type { Map as LibreMap } from 'maplibre-gl'
-import { loadSearchIndex, normalize, type PlaceEntry } from './searchIndex'
+import { loadHierarchy, searchPlaces, type PlaceEntry } from './hierarchy'
 import { openArea, openBoulder, openProblem } from './sidebar'
 import { gradeLabel, gradesFromTags } from './grades'
 
@@ -13,28 +12,7 @@ const MIN_QUERY = 2
 const MAX_RESULTS = 20
 const DEBOUNCE_MS = 120
 
-/** Rank exact matches, then prefixes, word starts and finally substrings. */
-function search(entries: PlaceEntry[], query: string): PlaceEntry[] {
-  const q = normalize(query.trim())
-  if (q.length < MIN_QUERY) return []
-  const matches: Array<{ entry: PlaceEntry; score: number }> = []
-  for (const entry of entries) {
-    const at = entry.norm.indexOf(q)
-    if (at === -1) continue
-    let score = 3
-    if (at === 0) score = entry.norm.length === q.length ? 0 : 1
-    else if (entry.norm[at - 1] === ' ' || entry.norm[at - 1] === '-' || entry.norm[at - 1] === "'") score = 2
-    matches.push({ entry, score })
-  }
-  matches.sort((a, b) =>
-    a.score - b.score ||
-    a.entry.norm.length - b.entry.norm.length ||
-    a.entry.name.localeCompare(b.entry.name)
-  )
-  return matches.slice(0, MAX_RESULTS).map(match => match.entry)
-}
-
-export function initSearch(map: LibreMap): void {
+export function initSearch(): void {
   const container = document.createElement('div')
   container.className = 'search'
 
@@ -81,7 +59,7 @@ export function initSearch(map: LibreMap): void {
     if (status === 'failed') return renderStatus('Search is unavailable right now. Try again later.')
     if (requested.length < MIN_QUERY) return close()
 
-    items = search(index ?? [], requested)
+    items = searchPlaces(index ?? [], requested, MAX_RESULTS)
     if (!items.length) return renderStatus('No matches.')
 
     const fragment = document.createDocumentFragment()
@@ -147,8 +125,8 @@ export function initSearch(map: LibreMap): void {
     if (index || status === 'loading') return
     status = 'loading'
     if (requested.length >= MIN_QUERY) render()
-    void loadSearchIndex()
-      .then(list => { index = list; status = 'idle'; render() })
+    void loadHierarchy()
+      .then(hierarchy => { index = hierarchy.searchEntries; status = 'idle'; render() })
       .catch(() => { status = 'failed'; render() })
   }
 

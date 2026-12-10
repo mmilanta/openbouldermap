@@ -9,18 +9,15 @@ export const INITIAL_VIEW = {
   maxZoom: 22
 }
 
-// Optional aerial imagery in both the viewer and editor; street map is the
-// default background for browsers without a saved choice.
+// Optional aerial imagery; street map is the default background for browsers
+// without a saved choice.
 export const SATELLITE_TILES =
   'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
 
-// Deployment base path (Vite base). Kept in one place so the editor can build
-// absolute URLs for its /edit view without hard-coding the repository path.
-// Guard `import.meta.env` so pure modules can also be imported outside Vite
-// (e.g. in unit tests).
+// Deployment base path (Vite base). Guard `import.meta.env` so pure modules
+// can also be imported outside Vite (e.g. in unit tests).
 const viteEnv = (import.meta as any).env ?? {}
 export const BASE_URL = viteEnv.BASE_URL || '/'
-export const EDIT_PATH = `${BASE_URL}edit`
 
 // The climbing-only PMTiles archive is served as a static file.
 const origin = typeof location !== 'undefined' ? location.origin : ''

@@ -91,8 +91,8 @@ bouldering, one crag relation **represents one boulder**.
 | `type=site` | yes | |
 | `climbing=crag` | yes | this relation is a crag |
 | `climbing:boulder=yes` | **yes** | it is a *bouldering* crag (a boulder) |
-| `sport=climbing` | yes | the editor always writes it; iD warns without it |
-| `site=climbing` | yes | the editor always writes it; iD warns without it |
+| `sport=climbing` | yes | iD warns without it |
+| `site=climbing` | yes | iD warns without it |
 | `name` | optional | boulders are often unnamed |
 
 Members: the `climbing=route_bottom` problems **and** the physical rock
@@ -111,8 +111,8 @@ A logical grouping of crags (and/or other areas). Recursive.
 | `type=site` | yes | |
 | `climbing=area` | yes | |
 | `climbing:boulder=yes` | **yes** | it is a *bouldering* area |
-| `sport=climbing` | yes | the editor always writes it; iD warns without it |
-| `site=climbing` | optional | not required on an area, but the editor writes it too |
+| `sport=climbing` | yes | iD warns without it |
+| `site=climbing` | optional | not required on an area |
 | `name` | usually | |
 | `description` | optional | |
 
@@ -147,7 +147,7 @@ crag relation should list the rock as a member so the boulder shape can be drawn
 * **Optional at every level.** A problem may have no crag; a crag may have no
   area.
 * **At most one parent per kind.** A problem belongs to ≤1 crag, a crag to ≤1
-  area. (`assign()` in the editor removes the previous parent of the same kind.)
+  area.
 * **Membership, not geometry.** Being "in" a crag/area means being a relation
   member. Spatial position is only a discovery aid.
 * **Empty member roles.**
@@ -158,8 +158,8 @@ crag relation should list the rock as a member so the boulder shape can be drawn
 
 | Relationship | Mechanism | Used by |
 |---|---|---|
-| **Containment** | problem node is a member of the crag relation | editor, tiles, search |
-| **Geometry** | problem node is a vertex of the physical rock way (`attach`/`detach`), or lies near it | editor; viewer proximity (`src/boulderRoutes.ts`) |
+| **Containment** | problem node is a member of the crag relation | tiles, search, sidebar |
+| **Geometry** | problem node is a vertex of the physical rock way, or lies near it | map display |
 
 ---
 
@@ -221,25 +221,7 @@ and route panels + search). The viewer never calls the live OSM API.
 
 ---
 
-## 6. Editor model (`src/editing/model.ts`)
-
-| Concept | Code |
-|---|---|
-| problem | `isRoute(e)` → `node` with `climbing=route_bottom` |
-| physical rock | `isBoulder(e)` → `climbing=boulder` + `natural∈{stone,bare_rock}` |
-| crag / area | `groupKind(e)` → `type=site` + `climbing:boulder=yes`, then `climbing=crag`/`area` |
-| parents | `sectors(route)`, `areas(sector)` |
-| membership | `assign(child, parent)` — one parent of the matching kind |
-| create group | `createGroup(kind, name, description)` |
-| attach/detach | `attach()`, `detach()`, `moveBoulder()`, `insertVertex()`, `removeVertex()` |
-
-Deletion: deleting a problem leaves its perimeter vertex; deleting a rock keeps
-its problems and their memberships; deleting a crag/area deletes only the
-relation.
-
----
-
-## 7. History
+## 6. History
 
 1. Original model: `problem → sector (crag) → area`, physical rocks outside the
    hierarchy.
@@ -258,7 +240,7 @@ relation.
 
 ---
 
-## 8. Open questions
+## 7. Open questions
 
 * Whether the physical rock should stay a separate object (current) or be merged
   into the crag.

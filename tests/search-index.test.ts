@@ -1,7 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { matchPlaces, normalize } from '../src/searchIndex.ts'
-import { parseHierarchy } from '../src/hierarchy.ts'
+import { normalize, parseHierarchy, searchPlaces } from '../src/hierarchy.ts'
 
 // Shape mirrors scripts/build-hierarchy.py output.
 const raw = {
@@ -50,11 +49,11 @@ test('sector problems are exposed as indices into the problem list', () => {
   assert.equal(hierarchy.problems[boulder.problems[0]].name, 'Tremola')
 })
 
-test('matches substrings case- and accent-insensitively, filtered by kind', () => {
+test('ranks search matches case- and accent-insensitively', () => {
   const entries = parseHierarchy(raw).searchEntries
-  assert.deepEqual(matchPlaces(entries, 'trem').map(entry => entry.name), ['Tremola'])
-  assert.deepEqual(matchPlaces(entries, 'gott', 's').map(entry => entry.name), ['Gotthard Bouldering'])
-  assert.deepEqual(matchPlaces(entries, 'GÖTT', 'a').map(entry => entry.name), ['Gottardo'])
-  assert.deepEqual(matchPlaces(entries, '   '), [])
+  assert.deepEqual(searchPlaces(entries, 'trem').map(entry => entry.name), ['Tremola'])
+  assert.deepEqual(searchPlaces(entries, 'GÖTT').map(entry => entry.name), ['Gottardo', 'Gotthard Bouldering'])
+  assert.deepEqual(searchPlaces(entries, '   '), [])
+  assert.deepEqual(searchPlaces(entries, 'a'), [])
   assert.equal(normalize('Café'), 'cafe')
 })

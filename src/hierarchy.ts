@@ -11,7 +11,6 @@
 import { CLIMBING_INDEX_URL } from './config'
 
 export type PlaceKind = 'p' | 's' | 'a'
-export type OsmType = 'n' | 'w' | 'r'
 
 export interface Area {
   id: number
@@ -60,7 +59,6 @@ export interface PlaceEntry {
   name: string
   norm: string
   kind: PlaceKind
-  osm: OsmType
   id: number
   lon: number
   lat: number
@@ -146,7 +144,7 @@ export function parseHierarchy(raw: RawIndex): Hierarchy {
   for (const area of areas) {
     if (area.lon === null || area.lat === null) continue
     searchEntries.push({
-      name: area.name, norm: normalize(area.name), kind: 'a', osm: 'r',
+      name: area.name, norm: normalize(area.name), kind: 'a',
       id: area.id, lon: area.lon, lat: area.lat,
       path: areaPath(area.parent).map(parent => parent.name).filter(Boolean),
       groupLabel: groupLabelFor('a', false)
@@ -156,7 +154,7 @@ export function parseHierarchy(raw: RawIndex): Hierarchy {
   for (const sector of sectors) {
     if (sector.lon === null || sector.lat === null) continue
     searchEntries.push({
-      name: sector.name, norm: normalize(sector.name), kind: 's', osm: 'r',
+      name: sector.name, norm: normalize(sector.name), kind: 's',
       id: sector.id, lon: sector.lon, lat: sector.lat,
       path: areaPath(sector.parent).map(parent => parent.name).filter(Boolean),
       groupLabel: groupLabelFor('s', sector.rock !== null)
@@ -169,7 +167,7 @@ export function parseHierarchy(raw: RawIndex): Hierarchy {
       ? [...areaPath(sector.parent).map(area => area.name), sector.name].filter(Boolean)
       : []
     searchEntries.push({
-      name: problem.name, norm: normalize(problem.name), kind: 'p', osm: 'n',
+      name: problem.name, norm: normalize(problem.name), kind: 'p',
       id: problem.id, lon: problem.lon, lat: problem.lat,
       font: problem.font || undefined, hueco: problem.hueco || undefined,
       grades: problem.grades,
@@ -178,6 +176,27 @@ export function parseHierarchy(raw: RawIndex): Hierarchy {
   }
 
   return { areas, sectors, problems, areaById, sectorById, problemById, areaPath, searchEntries }
+}
+
+/** Rank exact matches, then prefixes, word starts and finally substrings. */
+export function searchPlaces(entries: PlaceEntry[], query: string, limit = 20): PlaceEntry[] {
+  const q = normalize(query.trim())
+  if (q.length < 2) return []
+  const matches: Array<{ entry: PlaceEntry; score: number }> = []
+  for (const entry of entries) {
+    const at = entry.norm.indexOf(q)
+    if (at === -1) continue
+    let score = 3
+    if (at === 0) score = entry.norm.length === q.length ? 0 : 1
+    else if (entry.norm[at - 1] === ' ' || entry.norm[at - 1] === '-' || entry.norm[at - 1] === "'") score = 2
+    matches.push({ entry, score })
+  }
+  matches.sort((a, b) =>
+    a.score - b.score ||
+    a.entry.norm.length - b.entry.norm.length ||
+    a.entry.name.localeCompare(b.entry.name)
+  )
+  return matches.slice(0, limit).map(match => match.entry)
 }
 
 let hierarchy: Hierarchy | undefined

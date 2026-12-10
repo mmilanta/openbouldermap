@@ -1,7 +1,6 @@
 import type { Map as LibreMap } from 'maplibre-gl'
 
-// Keep the existing editor key so saved background choices carry over.
-const BACKGROUND_KEY = 'openbouldermap.editor.background'
+const BACKGROUND_KEY = 'openbouldermap.background'
 type Background = 'map' | 'satellite'
 
 export function initBackgroundControl(map: LibreMap): void {
@@ -24,7 +23,7 @@ export function initBackgroundControl(map: LibreMap): void {
     const background = select.value as Background
     const attribution = document.getElementById('satellite-attribution')
     if (attribution) attribution.hidden = background !== 'satellite'
-    // Only toggle background layers; climbing features and local edits stay visible.
+    // Only toggle background layers; climbing features stay visible.
     for (const layer of map.getStyle()?.layers ?? []) {
       if (layer.id.startsWith('basemap-')) {
         map.setLayoutProperty(layer.id, 'visibility', background === 'map' ? 'visible' : 'none')

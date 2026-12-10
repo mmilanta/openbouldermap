@@ -20,7 +20,7 @@ CLIMBING_TILES := tiles/climbing.pmtiles
 
 .DEFAULT_GOAL := help
 
-.PHONY: help download tiles serve serve-tiles test clean
+.PHONY: help download tiles serve test clean
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_.-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-14s %s\n", $$1, $$2}'
@@ -43,9 +43,6 @@ node_modules: package-lock.json
 
 serve: node_modules ## Start the Vite dev server
 	npm run dev
-
-serve-tiles: node_modules ## Start XYZ tile server for Maputnik (port 8081)
-	npm run serve-tiles
 
 test: node_modules ## Typecheck and run unit tests
 	npm run typecheck

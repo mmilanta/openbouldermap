@@ -12,8 +12,7 @@
     "test:browser": "node tests/search-browser.mjs",
     "build": "vite build && mkdir -p dist/tiles && cp tiles/climbing.pmtiles tiles/climbing-metadata.json tiles/climbing-index.json dist/tiles/",
     "preview": "vite preview --port 4173",
-    "build-tiles": "bash scripts/build-climbing-tiles.sh",
-    "serve-tiles": "npx tsx scripts/serve-tiles.ts 8081"
+    "build-tiles": "bash scripts/build-climbing-tiles.sh"
   },
   "devDependencies": {
     "@types/geojson": "^7946.0.16",

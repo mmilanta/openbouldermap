@@ -202,11 +202,11 @@ tiles/climbing.pmtiles   layers: areas, sectors, boulders, boulder_points, route
 
 | Layer | Geometry | Source |
 |---|---|---|
-| `routes` | point | `climbing=route_bottom` (OSM) |
-| `boulders` | polygon | `data/boulders.geojson` — physical rock, `sector` = its crag (`-1` if none) |
-| `boulder_points` | point | `data/boulders.geojson` |
-| `sectors` | centroid point | `data/sectors.geojson` — `climbing=crag` + `climbing:boulder=yes` (the bouldering unit), with `rank`, `problem_count`, `has_rock` |
-| `areas` | centroid point | `data/sectors.geojson` — `climbing=area` + `climbing:boulder=yes`, with `rank`, `area_count`, `sector_count` |
+| `routes` | point | `climbing=route_bottom` (OSM) — `name`, `climbing:grade:font`, `climbing:grade:hueco`, `osm_id` |
+| `boulders` | polygon | `data/boulders.geojson` — physical rock, `name` + `sector` (`-1` if none) |
+| `boulder_points` | point | `data/boulders.geojson` — `name` + `sector` |
+| `sectors` | centroid point | `data/sectors.geojson` — `climbing=crag` + `climbing:boulder=yes` (`name`, `osm_id`) |
+| `areas` | centroid point | `data/sectors.geojson` — `climbing=area` + `climbing:boulder=yes` (`name`, `osm_id`, `band`) |
 
 > Note: the UI calls `climbing=crag` a **Boulder** when its physical rock is
 > linked (and a **Sector** otherwise). `scripts/build-hierarchy.py` builds the
@@ -233,10 +233,6 @@ and route panels + search). The viewer never calls the live OSM API.
    conclusion, so it is corrected to the consensus model:
    * each `climbing=boulder` container → **`climbing=crag`** (the boulder *is* the crag),
    * each parent `climbing=crag` that grouped boulders → **`climbing=area`**.
-4. Migration/repair scripts (archived, already applied):
-   `archive/scripts/generate-boulder-restructure.py` (dispatch),
-   `archive/scripts/fix-boulder-restructure.py` (completes the first partial changeset),
-   and the correction changeset described in `archive/changes/`.
 
 ---
 

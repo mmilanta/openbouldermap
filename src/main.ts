@@ -78,7 +78,7 @@ async function start(): Promise<void> {
   map.on('load', () => {
     const interactiveLayers = [
       'route-hit', 'route',
-      'boulder-label', 'boulder-point-label', 'boulder', 'boulder-point',
+      'boulder', 'boulder-point',
       'sector-label', ...AREA_LABEL_LAYERS
     ]
     for (const l of interactiveLayers) {
@@ -116,7 +116,7 @@ async function start(): Promise<void> {
     // A physical rock linked to a boulder opens that boulder's relationship view.
     // Orphan rocks are inert.
     const rockHits = map.queryRenderedFeatures(e.point, {
-      layers: ['boulder', 'boulder-label', 'boulder-point', 'boulder-point-label']
+      layers: ['boulder', 'boulder-point']
     })
     if (rockHits.length > 0) {
       const sector = Number(rockHits[0].properties?.sector)

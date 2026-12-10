@@ -85,35 +85,6 @@ export function buildStyle(maxRank = 1): StyleSpecification {
         layout: { visibility: 'none' }
       },
 
-      // ─── areas: broad destinations visible at country/region zoom ─
-      {
-        id: 'area',
-        type: 'fill',
-        source: CLIMBING,
-        'source-layer': 'areas',
-        minzoom: 2,
-        maxzoom: 13,
-        paint: {
-          'fill-color': '#5b8f65',
-          'fill-opacity': 0.16,
-          'fill-outline-color': '#386b43'
-        }
-      },
-
-      // ─── sectors: immediate parents of boulder problems ───────────
-      {
-        id: 'sector',
-        type: 'fill',
-        source: CLIMBING,
-        'source-layer': 'sectors',
-        minzoom: 13,
-        maxzoom: 16,
-        paint: {
-          'fill-color': '#a0c8e0',
-          'fill-opacity': 0.15,
-          'fill-outline-color': '#4a90b8'
-        }
-      },
       // ─── boulder polygons: climbing=boulder + natural=bare_rock ────
       {
         id: 'boulder',

@@ -17,24 +17,11 @@ sources:
     type: geojson
     local_path: data/boulders.geojson
 
+# Only attributes needed by map rendering and click hit-testing belong in the
+# vector tiles; full route/hierarchy details live in tiles/climbing-index.json.
 tag_mappings:
   'climbing:grade:font': string
   'climbing:grade:hueco': string
-  'climbing:grade:fb': string
-  'climbing:grade:uiaa': string
-  'climbing:grade:french': string
-  'climbing:grade:saxon': string
-  'climbing:grade:polish': string
-  'climbing:grade:yds_class': string
-  'climbing:grade:norwegian': string
-  'climbing:start': string
-  'climbing:fa': string
-  'climbing:length': integer
-  'climbing:boulder': string
-  wikimedia_commons: string
-  'wikimedia_commons:path': string
-  'wikimedia_commons:2': string
-  'wikimedia_commons:2:path': string
 
 layers:
 
@@ -51,13 +38,8 @@ layers:
           climbing: area
         attributes:
           - { key: name, tag_value: name }
-          - { key: kind, tag_value: kind }
-          - { key: osm_type, tag_value: osm_type }
           - { key: osm_id, tag_value: osm_id, type: long }
-          - { key: rank, tag_value: rank, type: integer }
           - { key: band, tag_value: band, type: integer }
-          - { key: area_count, tag_value: area_count, type: integer }
-          - { key: sector_count, tag_value: sector_count, type: integer }
 
   # ---- sectors: the boulders (climbing=crag + climbing:boulder=yes) ----
   - id: sectors
@@ -69,12 +51,7 @@ layers:
           climbing: crag
         attributes:
           - { key: name, tag_value: name }
-          - { key: kind, tag_value: kind }
-          - { key: osm_type, tag_value: osm_type }
           - { key: osm_id, tag_value: osm_id, type: long }
-          - { key: rank, tag_value: rank, type: integer }
-          - { key: problem_count, tag_value: problem_count, type: integer }
-          - { key: has_rock, tag_value: has_rock, type: integer }
 
   # ---- physical rock: polygons (sector = owning boulder, -1 if none) ----
   - id: boulders
@@ -87,8 +64,6 @@ layers:
         attributes:
           - { key: name, tag_value: name }
           - { key: sector, tag_value: sector, type: long }
-          - { key: osm_type, tag_value: osm_type }
-          - { key: osm_id, tag_value: osm_id, type: long }
 
   # ---- physical rock: point markers ----
   - id: boulder_points
@@ -101,8 +76,6 @@ layers:
         attributes:
           - { key: name, tag_value: name }
           - { key: sector, tag_value: sector, type: long }
-          - { key: osm_type, tag_value: osm_type }
-          - { key: osm_id, tag_value: osm_id, type: long }
 
   # ---- routes: climbing=route_bottom points ----
   - id: routes
@@ -116,20 +89,4 @@ layers:
           - { key: name, tag_value: name }
           - { key: 'climbing:grade:font', tag_value: 'climbing:grade:font' }
           - { key: 'climbing:grade:hueco', tag_value: 'climbing:grade:hueco' }
-          - { key: 'climbing:grade:fb', tag_value: 'climbing:grade:fb' }
-          - { key: 'climbing:grade:uiaa', tag_value: 'climbing:grade:uiaa' }
-          - { key: 'climbing:grade:french', tag_value: 'climbing:grade:french' }
-          - { key: 'climbing:grade:saxon', tag_value: 'climbing:grade:saxon' }
-          - { key: 'climbing:grade:polish', tag_value: 'climbing:grade:polish' }
-          - { key: 'climbing:grade:yds_class', tag_value: 'climbing:grade:yds_class' }
-          - { key: 'climbing:grade:norwegian', tag_value: 'climbing:grade:norwegian' }
-          - { key: 'climbing:start', tag_value: 'climbing:start' }
-          - { key: description, tag_value: description }
-          - { key: 'climbing:fa', tag_value: 'climbing:fa' }
-          - { key: 'climbing:length', tag_value: 'climbing:length', type: integer }
-          - { key: url, tag_value: url }
-          - { key: wikimedia_commons, tag_value: wikimedia_commons }
-          - { key: 'wikimedia_commons:path', tag_value: 'wikimedia_commons:path' }
-          - { key: image, tag_value: image }
-          - { key: osm_type, value: '${ feature.osm_type }' }
           - { key: osm_id, value: '${ feature.id }', type: long }

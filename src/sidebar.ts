@@ -13,24 +13,16 @@ import { groupLabelFor, isHierarchyLoaded, loadHierarchy, type Area, type Hierar
 import { selectRoute } from './selection'
 import { safeExternalUrl } from './urls'
 
-function el(tag: string, cls: string, html: string): HTMLElement {
+function el(tag: string, cls = '', text = ''): HTMLElement {
   const n = document.createElement(tag)
   if (cls) n.className = cls
-  n.innerHTML = html
-  return n
-}
-
-function txt(tag: string, cls: string, value: string): HTMLElement {
-  const n = document.createElement(tag)
-  if (cls) n.className = cls
-  n.textContent = value
+  if (text) n.textContent = text
   return n
 }
 
 function row(label: string, value: string): HTMLElement {
-  const d = el('div', 'field', '')
-  d.appendChild(txt('div', 'field-label', label))
-  d.appendChild(txt('div', 'field-value', value))
+  const d = el('div', 'field')
+  d.append(el('div', 'field-label', label), el('div', 'field-value', value))
   return d
 }
 
@@ -94,7 +86,7 @@ function gradeBadge(grade: Grade): HTMLElement {
 interface Crumb { label: string; onClick?: () => void }
 
 function breadcrumb(items: Crumb[]): HTMLElement {
-  const nav = el('nav', 'breadcrumb', '')
+  const nav = el('nav', 'breadcrumb')
   items.forEach((item, index) => {
     if (index > 0) nav.appendChild(el('span', 'breadcrumb-sep', '›'))
     const button = document.createElement('button')
@@ -117,13 +109,12 @@ function areaCrumbs(hierarchy: Hierarchy, areaId: number, onNavigate: (id: numbe
 // ---- rows -----------------------------------------------------------
 
 function hierarchyContent(label: string, kind: string, meta: string): HTMLElement[] {
-  const main = el('span', 'hierarchy-main', '')
-  main.appendChild(txt('span', 'hierarchy-name', label))
-  if (meta) main.appendChild(txt('span', 'hierarchy-meta', meta))
+  const main = el('span', 'hierarchy-main')
+  main.appendChild(el('span', 'hierarchy-name', label))
+  if (meta) main.appendChild(el('span', 'hierarchy-meta', meta))
 
-  const right = el('span', 'hierarchy-right', '')
-  right.appendChild(txt('span', 'search-result-kind', kind))
-  right.appendChild(el('span', 'sector-route-arrow', '→'))
+  const right = el('span', 'hierarchy-right')
+  right.append(el('span', 'search-result-kind', kind), el('span', 'sector-route-arrow', '→'))
 
   return [main, right]
 }
@@ -132,7 +123,7 @@ function hierarchyRow(label: string, kind: string, meta: string, onOpen: () => v
   const button = document.createElement('button')
   button.type = 'button'
   button.className = 'sector-route hierarchy-row'
-  for (const node of hierarchyContent(label, kind, meta)) button.appendChild(node)
+  button.append(...hierarchyContent(label, kind, meta))
   button.addEventListener('click', onOpen)
   return button
 }
@@ -140,28 +131,28 @@ function hierarchyRow(label: string, kind: string, meta: string, onOpen: () => v
 // A boulder in an area list is a box: its header opens the boulder, and every
 // problem inside is listed beneath it, one per line, with its grade.
 function boulderGroup(hierarchy: Hierarchy, sector: Sector): HTMLElement {
-  const group = el('div', 'hierarchy-group', '')
+  const group = el('div', 'hierarchy-group')
 
   const header = document.createElement('button')
   header.type = 'button'
   header.className = 'hierarchy-boulder'
   const kind = groupLabelFor('s', sector.rock !== null)
-  for (const node of hierarchyContent(sector.name || 'Unnamed boulder', kind, '')) {
-    header.appendChild(node)
-  }
+  header.append(...hierarchyContent(sector.name || 'Unnamed boulder', kind, ''))
   header.addEventListener('click', () => void openBoulder(sector.id, true))
   group.appendChild(header)
 
   const problems = sector.problems.map(index => hierarchy.problems[index]).filter(Boolean)
   if (problems.length) {
-    const list = el('div', 'hierarchy-problems', '')
+    const list = el('div', 'hierarchy-problems')
     for (const problem of problems) {
       const button = document.createElement('button')
       button.type = 'button'
       button.className = 'hierarchy-problem'
-      button.appendChild(txt('span', 'name', problem.name || 'Untitled problem'))
       const grades = gradesFromTags(problemProps(problem)).map(grade => gradeLabel(grade))
-      button.appendChild(txt('span', 'grade', grades.join(' · ') || '—'))
+      button.append(
+        el('span', 'name', problem.name || 'Untitled problem'),
+        el('span', 'grade', grades.join(' · ') || '—')
+      )
       button.addEventListener('click', () => void openProblem(problem.id, true))
       list.appendChild(button)
     }
@@ -189,7 +180,7 @@ function renderArea(hierarchy: Hierarchy, area: Area): void {
 
   const nodes: HTMLElement[] = [
     breadcrumb(crumbs),
-    txt('h1', 'route-name', area.name || 'Unnamed area'),
+    el('h1', 'route-name', area.name || 'Unnamed area'),
     el('div', 'panel-type', 'Area')
   ]
 
@@ -215,12 +206,12 @@ function renderArea(hierarchy: Hierarchy, area: Area): void {
   }
   children.sort((a, b) => b.sort - a.sort || a.label.localeCompare(b.label))
 
-  const section = el('section', 'sector-routes', '')
+  const section = el('section', 'sector-routes')
   section.appendChild(el('h2', 'sector-routes-title', 'Contains'))
   if (!children.length) {
     section.appendChild(el('div', 'muted', 'Nothing mapped inside yet.'))
   } else {
-    const list = el('div', 'sector-route-list', '')
+    const list = el('div', 'sector-route-list')
     for (const child of children) list.appendChild(child.element)
     section.appendChild(list)
   }
@@ -239,12 +230,12 @@ function renderBoulder(hierarchy: Hierarchy, sector: Sector): void {
       ...areaCrumbs(hierarchy, sector.parent, id => void openArea(id, true)),
       { label: sector.name || 'Unnamed boulder', onClick: () => void openBoulder(sector.id, true) }
     ]),
-    txt('h1', 'route-name', sector.name || 'Unnamed boulder'),
+    el('h1', 'route-name', sector.name || 'Unnamed boulder'),
     el('div', 'panel-type', `${groupLabelFor('s', sector.rock !== null)} · ${plural(sector.problems.length, 'problem')}`)
   ]
 
   const problems = sector.problems.map(index => hierarchy.problems[index]).filter(Boolean)
-  const section = el('section', 'sector-routes boulder-routes', '')
+  const section = el('section', 'sector-routes boulder-routes')
   section.appendChild(el('h2', 'sector-routes-title', 'Problems'))
 
   if (!problems.length) {
@@ -273,14 +264,14 @@ function renderBoulder(hierarchy: Hierarchy, sector: Sector): void {
         })
         section.appendChild(renderPhotoBlock(problem.image, paths))
       }
-      list = el('div', 'sector-route-list', '')
+      list = el('div', 'sector-route-list')
       section.appendChild(list)
     }
 
     const button = document.createElement('button')
     button.type = 'button'
     button.className = 'sector-route'
-    button.appendChild(txt('span', 'sector-route-name', problem.name || 'Untitled problem'))
+    button.appendChild(el('span', 'sector-route-name', problem.name || 'Untitled problem'))
 
     for (const grade of gradesFromTags(problemProps(problem))) button.appendChild(gradeBadge(grade))
 
@@ -315,17 +306,17 @@ function renderProblem(hierarchy: Hierarchy, problem: Problem): void {
 
   const nodes: HTMLElement[] = [
     breadcrumb(crumbs),
-    txt('h1', 'route-name', problem.name || 'Untitled problem')
+    el('h1', 'route-name', problem.name || 'Untitled problem')
   ]
 
+  const gradeRow = el('div', 'grade-row')
   if (grades.length) {
-    const wrap = el('div', 'grade-row', '')
-    for (const grade of grades) wrap.appendChild(gradeChip(grade))
-    if (problem.start) wrap.appendChild(txt('span', 'start-tag', startStart(problem.start)))
-    nodes.push(wrap)
+    for (const grade of grades) gradeRow.appendChild(gradeChip(grade))
+    if (problem.start) gradeRow.appendChild(el('span', 'start-tag', startStart(problem.start)))
   } else {
-    nodes.push(el('div', 'grade-row', '<span class="grade-chip unknown">grade unknown</span>'))
+    gradeRow.appendChild(el('span', 'grade-chip unknown', 'grade unknown'))
   }
+  nodes.push(gradeRow)
 
   if (problem.image.startsWith('File:')) {
     const points = parsePath(problem.path)
@@ -349,7 +340,7 @@ function renderProblem(hierarchy: Hierarchy, problem: Problem): void {
   }
   links.push(link(osmPermalink(problem.lat, problem.lon), 'view on OSM'))
   links.push(link(osmEditLink(problem.lat, problem.lon), 'edit in iD'))
-  const linkRow = el('div', 'links', '')
+  const linkRow = el('div', 'links')
   links.forEach((a, index) => {
     if (index > 0) linkRow.append(' · ')
     linkRow.append(a)
@@ -369,8 +360,7 @@ function link(href: string, label: string): HTMLAnchorElement {
 }
 
 function render(nodes: HTMLElement[]): void {
-  contentEl.innerHTML = ''
-  for (const node of nodes) contentEl.appendChild(node)
+  contentEl.replaceChildren(...nodes)
   sidebarEl.classList.remove('hidden')
 }
 
@@ -388,7 +378,7 @@ function startStart(s: string): string {
  */
 async function hierarchyFor(retry: () => void): Promise<Hierarchy | undefined> {
   const token = ++requestToken
-  if (!isHierarchyLoaded()) render([txt('p', 'muted panel-loading', 'Loading climbing data…')])
+  if (!isHierarchyLoaded()) render([el('p', 'muted panel-loading', 'Loading climbing data…')])
   try {
     const hierarchy = await loadHierarchy()
     return token === requestToken ? hierarchy : undefined
@@ -400,8 +390,8 @@ async function hierarchyFor(retry: () => void): Promise<Hierarchy | undefined> {
     retryButton.textContent = 'Retry'
     retryButton.addEventListener('click', retry)
     render([
-      txt('h1', 'route-name', 'Could not load climbing data'),
-      txt('p', 'muted', `Check your connection and try again. (${error instanceof Error ? error.message : String(error)})`),
+      el('h1', 'route-name', 'Could not load climbing data'),
+      el('p', 'muted', `Check your connection and try again. (${error instanceof Error ? error.message : String(error)})`),
       retryButton
     ])
     return undefined

@@ -12,6 +12,8 @@ import { gradesFromTags, gradeLabel, routeGradeColor, type Grade } from './grade
 import { groupLabelFor, isHierarchyLoaded, loadHierarchy, type Area, type Hierarchy, type Problem, type Sector } from './hierarchy'
 import { selectRoute } from './selection'
 import { safeExternalUrl } from './urls'
+import { formatAscents, formatRating, getVlProblem, onVlDataLoaded, type VlProblem } from './vl'
+import { computeAreaStats, type AreaGradeHistogram, type AreaProblemContext } from './areaStats'
 
 function el(tag: string, cls = '', text = ''): HTMLElement {
   const n = document.createElement(tag)
@@ -54,9 +56,15 @@ export function setNavigator(fn: (lon: number, lat: number, zoom: number) => voi
 // Every open/close bumps this token, so a slow index load never reopens the
 // sidebar after it was closed or replaced by a newer selection.
 let requestToken = 0
+let rerenderCurrent: (() => void) | undefined
+
+onVlDataLoaded(() => {
+  if (!sidebarEl.classList.contains('hidden')) rerenderCurrent?.()
+})
 
 export function hideSidebar(): void {
   requestToken++
+  rerenderCurrent = undefined
   selectRoute(undefined)
   sidebarEl.classList.add('hidden')
 }
@@ -148,10 +156,18 @@ function boulderGroup(hierarchy: Hierarchy, sector: Sector): HTMLElement {
       const button = document.createElement('button')
       button.type = 'button'
       button.className = 'hierarchy-problem'
+      const right = el('span', 'hierarchy-problem-right')
+      const vl = getVlProblem(problem.id)
+      if (vl && vl.ascents > 0) {
+        const asc = el('span', 'vl-badge', `${formatAscents(vl.ascents)}▲`)
+        asc.title = `${vl.ascents} ascents on Vertical Life`
+        right.appendChild(asc)
+      }
       const grades = gradesFromTags(problemProps(problem)).map(grade => gradeLabel(grade))
+      right.appendChild(el('span', 'grade', grades.join(' · ') || '—'))
       button.append(
         el('span', 'name', problem.name || 'Untitled problem'),
-        el('span', 'grade', grades.join(' · ') || '—')
+        right
       )
       button.addEventListener('click', () => void openProblem(problem.id, true))
       list.appendChild(button)
@@ -162,27 +178,243 @@ function boulderGroup(hierarchy: Hierarchy, sector: Sector): HTMLElement {
   return group
 }
 
+function sectorVlAscents(hierarchy: Hierarchy, sector: Sector): number {
+  let total = 0
+  for (const index of sector.problems) {
+    const p = hierarchy.problems[index]
+    if (p) total += getVlProblem(p.id)?.ascents ?? 0
+  }
+  return total
+}
+
+function areaVlAscents(hierarchy: Hierarchy, area: Area, seen = new Set<number>()): number {
+  if (seen.has(area.id)) return 0
+  seen.add(area.id)
+  let total = 0
+  for (const sid of area.sectors) {
+    const s = hierarchy.sectorById.get(sid)
+    if (s) total += sectorVlAscents(hierarchy, s)
+  }
+  for (const cid of area.areas) {
+    const c = hierarchy.areaById.get(cid)
+    if (c) total += areaVlAscents(hierarchy, c, seen)
+  }
+  return total
+}
+
 function plural(count: number, singular: string, pluralWord = `${singular}s`): string {
   return `${count} ${count === 1 ? singular : pluralWord}`
 }
 
-function areaContents(area: Area): string {
+function areaContents(hierarchy: Hierarchy, area: Area): string {
   const parts: string[] = []
   if (area.areas.length) parts.push(plural(area.areas.length, 'sub-area'))
   if (area.sectors.length) parts.push(plural(area.sectors.length, 'boulder'))
+  const ascents = areaVlAscents(hierarchy, area)
+  if (ascents > 0) parts.push(`${formatAscents(ascents)} VL ascents`)
   return parts.join(' · ')
+}
+
+// ---- area histograms & popular boulders -----------------------------
+
+function shouldShowAxisTick(index: number, labels: string[], scale: 'font' | 'hueco'): boolean {
+  const n = labels.length
+  if (n <= 10) return true
+  const label = labels[index]
+  if (scale === 'font') {
+    // Avoid placing "5" right next to the wider "≤4+" tick.
+    if (label === '5' && labels[index - 1] === '≤4+') return false
+    return /^(≤4\+|5|[6-9][AC])$/.test(label)
+  }
+  return index === 0 || index === n - 1 || index % 2 === 0
+}
+
+function renderAreaHistograms(hist: AreaGradeHistogram): HTMLElement {
+  const card = el('section', 'area-hist-card')
+  const labels = hist.bins.map(b => b.label)
+  const hasAscents = hist.totalAscents > 0
+
+  const peakProb = hist.bins.reduce((best, b) => (b.problems > best.problems ? b : best), hist.bins[0])
+  const peakAsc = hasAscents
+    ? hist.bins.reduce((best, b) => (b.ascents > best.ascents ? b : best), hist.bins[0])
+    : undefined
+
+  const defaultReadout = peakAsc
+    ? `Peak: ${peakProb.label} (${peakProb.problems}) · Most climbed: ${peakAsc.label} (${formatAscents(peakAsc.ascents)})`
+    : `Peak: ${peakProb.label} (${peakProb.problems} problems)`
+
+  const readout = el('div', 'hist-readout', defaultReadout)
+  const allCols: HTMLElement[][] = hist.bins.map(() => [])
+
+  const setActive = (idx: number) => {
+    allCols.forEach((cols, i) => {
+      for (const c of cols) c.classList.toggle('active', i === idx)
+    })
+    if (idx < 0) {
+      readout.textContent = defaultReadout
+      return
+    }
+    const bin = hist.bins[idx]
+    const probPct = hist.totalProblems > 0 ? Math.round((100 * bin.problems) / hist.totalProblems) : 0
+    const parts = [`${bin.label}`, `${bin.problems} ${bin.problems === 1 ? 'problem' : 'problems'} (${probPct}%)`]
+    if (hasAscents) {
+      const ascPct = hist.totalAscents > 0 ? Math.round((100 * bin.ascents) / hist.totalAscents) : 0
+      parts.push(`${bin.ascents.toLocaleString()} ascents (${ascPct}%)`)
+    }
+    readout.textContent = parts.join(' · ')
+  }
+
+  const buildChart = (title: string, summary: string, mode: 'problems' | 'ascents'): HTMLElement => {
+    const block = el('div', 'hist-block')
+    const head = el('div', 'hist-header')
+    head.append(el('span', 'hist-title', title), el('span', 'hist-summary', summary))
+    block.appendChild(head)
+
+    const bars = el('div', 'hist-bars')
+    bars.setAttribute('role', 'list')
+    const maxVal = mode === 'problems' ? hist.maxProblems : hist.maxAscents
+
+    hist.bins.forEach((bin, idx) => {
+      const value = mode === 'problems' ? bin.problems : bin.ascents
+      const col = document.createElement('button')
+      col.type = 'button'
+      col.className = 'hist-col'
+      col.setAttribute('aria-label', `${bin.label}: ${value} ${mode}`)
+      const bar = el('span', 'hist-bar')
+      if (value > 0 && maxVal > 0) {
+        const pct = Math.max(4, Math.round((100 * value) / maxVal))
+        bar.style.height = `${pct}%`
+        bar.style.backgroundColor = bin.color
+      } else {
+        bar.classList.add('empty')
+      }
+      col.appendChild(bar)
+      col.addEventListener('mouseenter', () => setActive(idx))
+      col.addEventListener('focus', () => setActive(idx))
+      col.addEventListener('mouseleave', () => setActive(-1))
+      col.addEventListener('blur', () => setActive(-1))
+      allCols[idx].push(col)
+      bars.appendChild(col)
+    })
+
+    block.appendChild(bars)
+    return block
+  }
+
+  const problemSummary = hist.ungradedProblems > 0
+    ? `${hist.totalProblems} graded (+${hist.ungradedProblems})`
+    : `${hist.totalProblems} problems`
+  card.appendChild(buildChart('Grades (problems)', problemSummary, 'problems'))
+
+  if (hasAscents) {
+    card.appendChild(buildChart('Grades (by VL ascents)', `${hist.totalAscents.toLocaleString()} ascents`, 'ascents'))
+  }
+
+  // Shared x-axis aligned cleanly under both bar charts.
+  const axis = el('div', 'hist-axis')
+  hist.bins.forEach((bin, idx) => {
+    const tick = el('span', 'hist-tick')
+    if (shouldShowAxisTick(idx, labels, hist.scale)) tick.textContent = bin.label
+    axis.appendChild(tick)
+  })
+  card.append(axis, readout)
+  return card
+}
+
+const POPULAR_INITIAL = 8
+const POPULAR_EXPANDED = 20
+
+function renderPopularBoulders(popular: AreaProblemContext[]): HTMLElement {
+  const section = el('section', 'sector-routes popular-section')
+  section.appendChild(el('h2', 'sector-routes-title', 'Most popular boulders'))
+
+  const list = el('div', 'sector-route-list')
+  let expanded = false
+
+  const fill = () => {
+    const limit = expanded ? Math.min(POPULAR_EXPANDED, popular.length) : Math.min(POPULAR_INITIAL, popular.length)
+    const rows: HTMLElement[] = []
+    for (let i = 0; i < limit; i++) {
+      const item = popular[i]
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.className = 'sector-route popular-row'
+
+      const left = el('span', 'popular-left')
+      left.appendChild(el('span', 'popular-rank', String(i + 1)))
+
+      const main = el('span', 'hierarchy-main')
+      main.appendChild(el('span', 'hierarchy-name', item.problem.name || 'Untitled problem'))
+      if (item.location) main.appendChild(el('span', 'hierarchy-meta', item.location))
+      left.appendChild(main)
+
+      const right = el('span', 'sector-route-right')
+      if (item.vl) {
+        const asc = el('span', 'vl-badge', `${formatAscents(item.vl.ascents)}▲`)
+        asc.title = `${item.vl.ascents} ascents on Vertical Life`
+        right.appendChild(asc)
+        const stars = formatRating(item.vl.rating)
+        if (stars) {
+          const rating = el('span', 'vl-rating-inline', `★${stars}`)
+          rating.title = `Average rating ${stars} / 5`
+          right.appendChild(rating)
+        }
+      }
+      const grades = gradesFromTags(problemProps(item.problem))
+      if (grades.length) {
+        right.appendChild(gradeBadge(grades[0]))
+      } else if (item.vl?.grade) {
+        right.appendChild(el('span', 'sector-route-grade', item.vl.grade))
+      }
+
+      button.append(left, right)
+      button.addEventListener('click', () => void openProblem(item.problem.id, true))
+      rows.push(button)
+    }
+    list.replaceChildren(...rows)
+  }
+
+  fill()
+  section.appendChild(list)
+
+  if (popular.length > POPULAR_INITIAL) {
+    const maxShown = Math.min(POPULAR_EXPANDED, popular.length)
+    const toggle = document.createElement('button')
+    toggle.type = 'button'
+    toggle.className = 'popular-more'
+    const updateLabel = () => {
+      toggle.textContent = expanded ? 'Show fewer' : `Show top ${maxShown}`
+    }
+    updateLabel()
+    toggle.addEventListener('click', () => {
+      expanded = !expanded
+      fill()
+      updateLabel()
+    })
+    section.appendChild(toggle)
+  }
+
+  return section
 }
 
 // ---- panels ---------------------------------------------------------
 
 function renderArea(hierarchy: Hierarchy, area: Area): void {
+  rerenderCurrent = () => renderArea(hierarchy, area)
   const crumbs = areaCrumbs(hierarchy, area.id, id => void openArea(id, true))
+  const stats = computeAreaStats(hierarchy, area)
+  const subtitleParts = ['Area']
+  if (stats.totalProblems > 0) subtitleParts.push(plural(stats.totalProblems, 'problem'))
+  if (stats.totalAscents > 0) subtitleParts.push(`${stats.totalAscents.toLocaleString()} VL ascents`)
 
   const nodes: HTMLElement[] = [
     breadcrumb(crumbs),
     el('h1', 'route-name', area.name || 'Unnamed area'),
-    el('div', 'panel-type', 'Area')
+    el('div', 'panel-type', subtitleParts.join(' · '))
   ]
+
+  if (stats.histogram) nodes.push(renderAreaHistograms(stats.histogram))
+  if (stats.popular.length) nodes.push(renderPopularBoulders(stats.popular))
 
   const children: Array<{ label: string; sort: number; element: HTMLElement }> = []
   for (const childId of area.areas) {
@@ -192,7 +424,7 @@ function renderArea(hierarchy: Hierarchy, area: Area): void {
     children.push({
       label,
       sort: child.areas.length + child.sectors.length,
-      element: hierarchyRow(label, 'Area', areaContents(child), () => void openArea(child.id, true))
+      element: hierarchyRow(label, 'Area', areaContents(hierarchy, child), () => void openArea(child.id, true))
     })
   }
   for (const sectorId of area.sectors) {
@@ -225,13 +457,21 @@ function imageKey(value: string): string {
 }
 
 function renderBoulder(hierarchy: Hierarchy, sector: Sector): void {
+  rerenderCurrent = () => renderBoulder(hierarchy, sector)
+  const totalAscents = sectorVlAscents(hierarchy, sector)
+  const subtitleParts = [
+    groupLabelFor('s', sector.rock !== null),
+    plural(sector.problems.length, 'problem')
+  ]
+  if (totalAscents > 0) subtitleParts.push(`${totalAscents.toLocaleString()} VL ascents`)
+
   const nodes: HTMLElement[] = [
     breadcrumb([
       ...areaCrumbs(hierarchy, sector.parent, id => void openArea(id, true)),
       { label: sector.name || 'Unnamed boulder', onClick: () => void openBoulder(sector.id, true) }
     ]),
     el('h1', 'route-name', sector.name || 'Unnamed boulder'),
-    el('div', 'panel-type', `${groupLabelFor('s', sector.rock !== null)} · ${plural(sector.problems.length, 'problem')}`)
+    el('div', 'panel-type', subtitleParts.join(' · '))
   ]
 
   const problems = sector.problems.map(index => hierarchy.problems[index]).filter(Boolean)
@@ -273,7 +513,23 @@ function renderBoulder(hierarchy: Hierarchy, sector: Sector): void {
     button.className = 'sector-route'
     button.appendChild(el('span', 'sector-route-name', problem.name || 'Untitled problem'))
 
-    for (const grade of gradesFromTags(problemProps(problem))) button.appendChild(gradeBadge(grade))
+    const right = el('span', 'sector-route-right')
+    const vl = getVlProblem(problem.id)
+    if (vl) {
+      if (vl.ascents > 0) {
+        const asc = el('span', 'vl-badge', `${formatAscents(vl.ascents)}▲`)
+        asc.title = `${vl.ascents} ascents on Vertical Life`
+        right.appendChild(asc)
+      }
+      const stars = formatRating(vl.rating)
+      if (stars) {
+        const rating = el('span', 'vl-rating-inline', `★${stars}`)
+        rating.title = `Average rating ${stars} / 5 on Vertical Life`
+        right.appendChild(rating)
+      }
+    }
+    for (const grade of gradesFromTags(problemProps(problem))) right.appendChild(gradeBadge(grade))
+    button.appendChild(right)
 
     const highlight = (active: boolean) => {
       for (const line of section.querySelectorAll<SVGGElement>('.photo-route-line')) {
@@ -292,10 +548,99 @@ function renderBoulder(hierarchy: Hierarchy, sector: Sector): void {
   render(nodes)
 }
 
+function renderVlSection(vl: VlProblem, problem: Problem): HTMLElement {
+  const card = el('section', 'vl-card')
+
+  const header = el('div', 'vl-card-header')
+  header.appendChild(el('h2', 'vl-card-title', 'Vertical Life (8a.nu)'))
+  const vlHref = safeExternalUrl(vl.url)
+  if (vlHref) header.appendChild(link(vlHref, '8a.nu ↗'))
+  card.appendChild(header)
+
+  if (vl.match === 'fuzzy' && vl.name.toLowerCase() !== problem.name.toLowerCase()) {
+    card.appendChild(el('div', 'vl-match-note', `Matched to “${vl.name}”`))
+  }
+
+  const stats = el('div', 'vl-stats')
+  const statBox = (label: string, value: string, sub = '', extraClass = '') => {
+    const box = el('div', `vl-stat ${extraClass}`.trim())
+    box.append(el('div', 'vl-stat-value', value), el('div', 'vl-stat-label', label))
+    if (sub) box.appendChild(el('div', 'vl-stat-sub', sub))
+    return box
+  }
+
+  const flashPct = vl.ascents > 0 && vl.flashes > 0 ? `${Math.round((100 * vl.flashes) / vl.ascents)}% flash` : ''
+  stats.appendChild(statBox('Ascents', vl.ascents.toLocaleString(), flashPct))
+
+  const ratingStr = formatRating(vl.rating)
+  const recSub = vl.recommended > 0 ? `${vl.recommended} rec.` : ''
+  stats.appendChild(statBox('Rating', ratingStr ? `★ ${ratingStr}` : '—', recSub))
+
+  const osmFont = problem.font.trim().toUpperCase()
+  const vlGrade = vl.grade.trim().toUpperCase()
+  const differs = Boolean(osmFont && vlGrade && osmFont !== vlGrade)
+  stats.appendChild(statBox('VL Grade', vl.grade || '—', differs ? `OSM: ${problem.font}` : '', differs ? 'vl-grade-diff' : ''))
+
+  card.appendChild(stats)
+
+  if (vl.logged && vl.logged >= 3 && ((vl.soft ?? 0) + (vl.hard ?? 0) > 0)) {
+    const soft = vl.soft ?? 0
+    const hard = vl.hard ?? 0
+    const softPct = Math.round((100 * soft) / vl.logged)
+    const hardPct = Math.round((100 * hard) / vl.logged)
+    const midPct = Math.max(0, 100 - softPct - hardPct)
+
+    const consensus = el('div', 'vl-consensus')
+    const bar = el('div', 'vl-consensus-bar')
+    if (softPct > 0) {
+      const seg = el('span', 'vl-bar-soft')
+      seg.style.width = `${softPct}%`
+      bar.appendChild(seg)
+    }
+    if (midPct > 0) {
+      const seg = el('span', 'vl-bar-mid')
+      seg.style.width = `${midPct}%`
+      bar.appendChild(seg)
+    }
+    if (hardPct > 0) {
+      const seg = el('span', 'vl-bar-hard')
+      seg.style.width = `${hardPct}%`
+      bar.appendChild(seg)
+    }
+    consensus.append(
+      bar,
+      el('div', 'vl-consensus-meta', `Grade feel (${vl.logged} logs): ${softPct}% soft · ${hardPct}% hard`)
+    )
+    card.appendChild(consensus)
+  }
+
+  if (vl.comments && vl.comments.length > 0) {
+    const wrap = el('div', 'vl-comments')
+    wrap.appendChild(el('div', 'field-label', 'Recent climber notes'))
+    for (const item of vl.comments.slice(0, 3)) {
+      const rowEl = el('div', 'vl-comment')
+      const metaParts: string[] = []
+      if (item.d) metaParts.push(item.d)
+      if (item.g) metaParts.push(item.g)
+      if (item.r !== null && item.r !== undefined && item.r > 0) metaParts.push(`★${item.r}`)
+      if (item.s) metaParts.push('soft')
+      if (item.h) metaParts.push('hard')
+      if (metaParts.length) rowEl.appendChild(el('div', 'vl-comment-meta', metaParts.join(' · ')))
+      rowEl.appendChild(el('div', 'vl-comment-text', item.c))
+      wrap.appendChild(rowEl)
+    }
+    card.appendChild(wrap)
+  }
+
+  return card
+}
+
 function renderProblem(hierarchy: Hierarchy, problem: Problem): void {
+  rerenderCurrent = () => renderProblem(hierarchy, problem)
   const sector = problem.sector >= 0 ? hierarchy.sectorById.get(problem.sector) : undefined
   const props = problemProps(problem)
   const grades = gradesFromTags(props)
+  const vl = getVlProblem(problem.id)
 
   const crumbs: Crumb[] = []
   if (sector) {
@@ -312,16 +657,18 @@ function renderProblem(hierarchy: Hierarchy, problem: Problem): void {
   const gradeRow = el('div', 'grade-row')
   if (grades.length) {
     for (const grade of grades) gradeRow.appendChild(gradeChip(grade))
-    if (problem.start) gradeRow.appendChild(el('span', 'start-tag', startStart(problem.start)))
   } else {
     gradeRow.appendChild(el('span', 'grade-chip unknown', 'grade unknown'))
   }
+  if (problem.start) gradeRow.appendChild(el('span', 'start-tag', startStart(problem.start)))
   nodes.push(gradeRow)
 
   if (problem.image.startsWith('File:')) {
     const points = parsePath(problem.path)
     nodes.push(renderPhotoBlock(problem.image, points.length > 0 ? [{ points, color: routeGradeColor(props) }] : []))
   }
+
+  if (vl) nodes.push(renderVlSection(vl, problem))
 
   if (problem.description) nodes.push(row('Description', problem.description))
   if (problem.fa) nodes.push(row('First ascent', problem.fa))
@@ -332,6 +679,8 @@ function renderProblem(hierarchy: Hierarchy, problem: Problem): void {
   const links: HTMLAnchorElement[] = []
   const externalUrl = safeExternalUrl(problem.url)
   if (externalUrl) links.push(link(externalUrl, 'external link'))
+  const vlUrl = vl ? safeExternalUrl(vl.url) : undefined
+  if (vlUrl) links.push(link(vlUrl, 'Vertical Life (8a.nu)'))
   if (problem.image) {
     const href = problem.image.startsWith('File:')
       ? `https://commons.wikimedia.org/wiki/${encodeURIComponent(problem.image)}`

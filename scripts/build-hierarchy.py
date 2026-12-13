@@ -269,7 +269,7 @@ def main() -> None:
             tags.get("name", ""),
             pid,
             problem_crag.get(pid, -1),
-            round(lon, 5), round(lat, 5),
+            round(lon, 7), round(lat, 7),
             tags.get("climbing:grade:font", ""),
             tags.get("climbing:grade:hueco", ""),
             tags.get("wikimedia_commons") or tags.get("image", ""),

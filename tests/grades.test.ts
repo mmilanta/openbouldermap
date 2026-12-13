@@ -42,3 +42,11 @@ test('unknown values within a known scale fall back to gray', () => {
 test('no grades yields an empty list', () => {
   assert.deepEqual(gradesFromTags({ name: 'x' }), [])
 })
+
+test('slash grades like 7A+/7B and V3/V4 inherit their primary grade color', () => {
+  assert.equal(routeGradeColor({ 'climbing:grade:font': '7A+/7B' }), GRADE_COLORS['7A+'])
+  assert.equal(routeGradeColor({ 'climbing:grade:font': '6C+/7A' }), GRADE_COLORS['6C+'])
+  assert.equal(routeGradeColor({ 'climbing:grade:font': '5+/6A' }), GRADE_COLORS['5+'])
+  assert.equal(routeGradeColor({ 'climbing:grade:hueco': 'V3/V4' }), HUECO_GRADE_COLORS['V3'])
+  assert.equal(routeGradeColor({ 'climbing:grade:hueco': 'V0-/V0' }), HUECO_GRADE_COLORS['V0-'])
+})

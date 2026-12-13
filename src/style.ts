@@ -2,6 +2,12 @@ import type { StyleSpecification } from 'maplibre-gl'
 import { CLIMBING_PMTILES_URL, SATELLITE_TILES } from './config'
 import libertyStyle from './basemaps/liberty.json'
 import { routeGradeColorExpression } from './grades'
+import {
+  routeHitRadiusExpression,
+  VL_ROUTES_SOURCE,
+  vlDiamondSizeExpression,
+  vlHitRadiusExpression
+} from './vl'
 
 const SATELLITE = 'satellite'
 const CLIMBING = 'climbing'
@@ -16,13 +22,22 @@ export const AREA_LABEL_LAYERS: string[] = Array.from(
   (_, band) => `area-label-${band}`
 )
 
-// Band 0 is the deepest area level present; higher bands are its ancestors. The
-// root level (band === maxRank) has no ancestor to hand over to, so it stays
-// visible all the way down to z7 instead of only its two-zoom slot.
+export const ROUTE_INTERACTIVE_LAYERS: string[] = [
+  'route-hit',
+  'route-hit-vl',
+  'route-topo-base',
+  'route-topo-vl'
+]
+
+export const BOULDER_INTERACTIVE_LAYERS: string[] = ['boulder-topo']
+
+// Band 0 is the deepest area level present (sectors like Paese, Ganne); higher
+// bands are its ancestors. The root level (band === maxRank) stays visible down
+// to z7, and band 0 hands directly over to route names at z18 (no boulder names).
 function areaLabelLayers(maxRank: number): any[] {
   return Array.from({ length: AREA_BAND_COUNT }, (_, band) => {
     const naturalMin = 15 - 2 * band
-    const maxzoom = 17 - 2 * band
+    const maxzoom = band === 0 ? 18 : 17 - 2 * band
     const minzoom = band === maxRank ? Math.min(7, naturalMin) : naturalMin
     return {
       id: `area-label-${band}`,
@@ -47,11 +62,29 @@ function areaLabelLayers(maxRank: number): any[] {
   })
 }
 
+const BASE_ONLY_OPACITY: any[] = ['case', ['boolean', ['feature-state', 'hasVl'], false], 0, 1]
+
+const SELECTED_HALO_COLOR: any[] = [
+  'case',
+  ['boolean', ['feature-state', 'selected'], false],
+  '#111111',
+  '#ffffff'
+]
+
+const SELECTED_HALO_WIDTH = (normal: number, selected: number): any[] => [
+  'case',
+  ['boolean', ['feature-state', 'selected'], false],
+  selected,
+  normal
+]
+
 // Official OpenFreeMap Liberty style, bundled from
 // https://tiles.openfreemap.org/styles/liberty (see basemaps/LICENSE.md).
 const BASEMAP_STYLE = libertyStyle as unknown as StyleSpecification
 
 export function buildStyle(maxRank = 1): StyleSpecification {
+  const gradeColor = routeGradeColorExpression()
+
   return {
     ...BASEMAP_STYLE,
     sources: {
@@ -69,6 +102,11 @@ export function buildStyle(maxRank = 1): StyleSpecification {
         type: 'vector',
         url: CLIMBING_PMTILES_URL,
         promoteId: { routes: 'osm_id' }
+      },
+      [VL_ROUTES_SOURCE]: {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] },
+        promoteId: 'osm_id'
       }
     },
     layers: [
@@ -85,153 +123,139 @@ export function buildStyle(maxRank = 1): StyleSpecification {
         layout: { visibility: 'none' }
       },
 
-      // ─── boulder polygons: climbing=boulder + natural=bare_rock ────
+      // ─── boulders: granite-textured polygons with crisp outlines ───
       {
-        id: 'boulder',
+        id: 'boulder-topo',
         type: 'fill',
         source: CLIMBING,
         'source-layer': 'boulders',
         minzoom: 12,
         paint: {
-          // Rocks without a boulder relation are dimmed and not clickable.
-          'fill-color': ['case', ['==', ['get', 'sector'], -1], '#9aa5ae', '#4a4a4a'],
-          'fill-opacity': ['case', ['==', ['get', 'sector'], -1], 0.3, 0.85],
-          'fill-outline-color': ['case', ['==', ['get', 'sector'], -1], '#b6bfc7', '#2b2b2b']
+          'fill-color': ['case', ['==', ['get', 'sector'], -1], '#b8b3aa', '#7d776d'],
+          'fill-opacity': ['case', ['==', ['get', 'sector'], -1], 0.45, 0.92]
         }
       },
-      // ─── boulder points: named boulder markers ─────────────────────
       {
-        id: 'boulder-point',
-        type: 'circle',
+        id: 'boulder-topo-pattern',
+        type: 'fill',
         source: CLIMBING,
-        'source-layer': 'boulder_points',
-        minzoom: 12,
+        'source-layer': 'boulders',
+        minzoom: 14,
         paint: {
-          'circle-color': ['case', ['==', ['get', 'sector'], -1], '#aab4bc', '#555555'],
-          'circle-radius': 4,
-          'circle-stroke-color': '#ffffff',
-          'circle-stroke-width': 1
+          'fill-pattern': 'pattern-granite',
+          'fill-opacity': ['case', ['==', ['get', 'sector'], -1], 0.35, 0.9]
         }
       },
-      // ─── routes: grade-colored dots ────────────────────────────────
       {
-        id: 'route',
-        type: 'circle',
+        id: 'boulder-topo-outline',
+        type: 'line',
+        source: CLIMBING,
+        'source-layer': 'boulders',
+        minzoom: 12,
+        layout: { 'line-join': 'round' },
+        paint: {
+          'line-color': ['case', ['==', ['get', 'sector'], -1], '#8e8a82', '#2d2924'],
+          'line-width': ['interpolate', ['linear'], ['zoom'], 12, 0.8, 16, 1.5, 19, 2.2]
+        }
+      },
+
+      // ─── routes: Swiss topo rotated diamonds (vector base + VL-scaled overlay) ───
+      {
+        id: 'route-topo-base',
+        type: 'symbol',
         source: CLIMBING,
         'source-layer': 'routes',
         minzoom: 13,
+        layout: {
+          'icon-image': 'marker-diamond',
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 13, 0.28, 16, 0.44, 18, 0.54],
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true
+        },
         paint: {
-          'circle-color': routeGradeColorExpression() as any,
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 2.5, 16, 5.5, 17, 7],
-          'circle-stroke-color': [
-            'case',
-            ['boolean', ['feature-state', 'selected'], false],
-            '#111111',
-            '#ffffff'
-          ],
-          'circle-stroke-width': [
-            'case',
-            ['boolean', ['feature-state', 'selected'], false],
-            3.5,
-            1.2
-          ],
-          'circle-stroke-opacity': [
-            'case',
-            ['boolean', ['feature-state', 'selected'], false],
-            1,
-            0.9
-          ]
+          'icon-color': gradeColor as any,
+          'icon-halo-color': SELECTED_HALO_COLOR,
+          'icon-halo-width': SELECTED_HALO_WIDTH(1.6, 3.2),
+          'icon-opacity': BASE_ONLY_OPACITY
         }
       },
+      {
+        id: 'route-topo-vl',
+        type: 'symbol',
+        source: VL_ROUTES_SOURCE,
+        minzoom: 13,
+        layout: {
+          'icon-image': 'marker-diamond',
+          'icon-size': vlDiamondSizeExpression(true) as any,
+          'symbol-sort-key': ['coalesce', ['get', 'ascents'], 0],
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true
+        },
+        paint: {
+          'icon-color': gradeColor as any,
+          'icon-halo-color': SELECTED_HALO_COLOR,
+          'icon-halo-width': SELECTED_HALO_WIDTH(1.8, 3.4)
+        }
+      },
+
+      // ─── invisible generous hit targets for routes ────────────────
       {
         id: 'route-hit',
         type: 'circle',
         source: CLIMBING,
         'source-layer': 'routes',
         minzoom: 13,
-        paint: { 'circle-color': '#000', 'circle-opacity': 0, 'circle-radius': 12 }
+        paint: { 'circle-color': '#000', 'circle-opacity': 0, 'circle-radius': routeHitRadiusExpression(true) as any }
+      },
+      {
+        id: 'route-hit-vl',
+        type: 'circle',
+        source: VL_ROUTES_SOURCE,
+        minzoom: 13,
+        paint: {
+          'circle-color': '#000',
+          'circle-opacity': 0,
+          'circle-radius': vlHitRadiusExpression(true)
+        }
       },
 
-      // Boulder names are deliberately above route dots. A physical boulder's
-      // label must remain readable even when several problems surround it.
-      // Hierarchy labels are last so names stay readable over markers. Each
-      // rank owns an exclusive zoom band; boulders get the band after rank 5.
+      // ─── hierarchy labels: areas/sectors -> route names directly ──
       ...areaLabelLayers(maxRank),
       {
-        id: 'sector-label',
-        type: 'symbol',
-        source: CLIMBING,
-        'source-layer': 'sectors',
-        minzoom: 17,
-        maxzoom: 19,
-        layout: {
-          'text-field': ['get', 'name'],
-          'text-font': ['Noto Sans Bold'],
-          'text-size': 16,
-          'text-anchor': 'center'
-        },
-        paint: {
-          'text-color': '#2a6090',
-          'text-halo-color': 'rgba(255,255,255,0.9)',
-          'text-halo-width': 1.5
-        }
-      },
-      // A rock linked to a boulder takes the boulder's name, so only orphan
-      // rocks carry their own label (drawn in front, dimmed to match the fill).
-      {
-        id: 'boulder-label',
-        type: 'symbol',
-        source: CLIMBING,
-        'source-layer': 'boulders',
-        minzoom: 17,
-        maxzoom: 19,
-        filter: ['==', ['get', 'sector'], -1],
-        layout: {
-          'text-field': ['get', 'name'],
-          'text-font': ['Noto Sans Regular'],
-          'text-size': 10,
-          'text-anchor': 'center'
-        },
-        paint: {
-          'text-color': '#6b7580',
-          'text-halo-color': 'rgba(255,255,255,0.85)',
-          'text-halo-width': 1.5
-        }
-      },
-      {
-        id: 'boulder-point-label',
-        type: 'symbol',
-        source: CLIMBING,
-        'source-layer': 'boulder_points',
-        minzoom: 17,
-        maxzoom: 19,
-        filter: ['==', ['get', 'sector'], -1],
-        layout: {
-          'text-field': ['get', 'name'],
-          'text-font': ['Noto Sans Regular'],
-          'text-size': 9,
-          'text-anchor': 'left',
-          'text-offset': [0.6, 0]
-        },
-        paint: {
-          'text-color': '#6b7580',
-          'text-halo-color': 'rgba(255,255,255,0.85)',
-          'text-halo-width': 1.5
-        }
-      },
-      {
-        id: 'route-label',
+        id: 'route-label-base',
         type: 'symbol',
         source: CLIMBING,
         'source-layer': 'routes',
-        minzoom: 19,
+        minzoom: 18,
         layout: {
           'text-field': ['get', 'name'],
           'text-font': ['Noto Sans Regular'],
           'text-size': 11,
           'text-variable-anchor': ['top', 'bottom', 'left', 'right'],
-          'text-radial-offset': 0.8,
+          'text-radial-offset': 1.15,
           'text-justify': 'auto'
+        },
+        paint: {
+          'text-color': '#202020',
+          'text-halo-color': 'rgba(255,255,255,0.9)',
+          'text-halo-width': 1.5,
+          'text-opacity': BASE_ONLY_OPACITY
+        }
+      },
+      {
+        id: 'route-label-vl',
+        type: 'symbol',
+        source: VL_ROUTES_SOURCE,
+        minzoom: 18,
+        layout: {
+          'text-field': ['get', 'name'],
+          'text-font': ['Noto Sans Regular'],
+          'text-size': 11,
+          'text-variable-anchor': ['top', 'bottom', 'left', 'right'],
+          'text-radial-offset': 1.15,
+          'text-justify': 'auto',
+          // Classics win label collision placement first.
+          'symbol-sort-key': ['-', 0, ['coalesce', ['get', 'ascents'], 0]]
         },
         paint: {
           'text-color': '#202020',

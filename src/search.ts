@@ -7,6 +7,7 @@
 import { loadHierarchy, searchPlaces, type PlaceEntry } from './hierarchy'
 import { openArea, openBoulder, openProblem } from './sidebar'
 import { gradeLabel, gradesFromTags } from './grades'
+import { formatAscents, getVlProblem } from './vl'
 
 const MIN_QUERY = 2
 const MAX_RESULTS = 20
@@ -93,6 +94,14 @@ export function initSearch(): void {
       }
 
       button.append(kind, body)
+      const vl = entry.kind === 'p' ? getVlProblem(entry.id) : undefined
+      if (vl && vl.ascents > 0) {
+        const asc = document.createElement('span')
+        asc.className = 'vl-badge'
+        asc.textContent = `${formatAscents(vl.ascents)}▲`
+        asc.title = `${vl.ascents} ascents on Vertical Life (8a.nu)`
+        button.append(asc)
+      }
       const grades = [entry.font, entry.hueco].filter((value): value is string => Boolean(value))
       grades.push(...gradesFromTags(entry.grades ?? {}).filter(grade => !grade.nice).map(gradeLabel))
       if (grades.length) {

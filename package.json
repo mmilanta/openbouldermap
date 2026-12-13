@@ -10,9 +10,10 @@
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test tests/*.test.ts",
     "test:browser": "node tests/search-browser.mjs",
-    "build": "vite build && mkdir -p dist/tiles && cp tiles/climbing.pmtiles tiles/climbing-metadata.json tiles/climbing-index.json dist/tiles/",
+    "build": "vite build && mkdir -p dist/tiles && cp tiles/climbing.pmtiles tiles/climbing-metadata.json tiles/climbing-index.json dist/tiles/ && ([ -f tiles/vl-data.json ] && cp tiles/vl-data.json dist/tiles/ || true)",
     "preview": "vite preview --port 4173",
-    "build-tiles": "bash scripts/build-climbing-tiles.sh"
+    "build-tiles": "bash scripts/build-climbing-tiles.sh",
+    "match-vl": "python3 scripts/match-vl.py && node scripts/sync-vl-coords.mjs"
   },
   "devDependencies": {
     "@types/geojson": "^7946.0.16",
